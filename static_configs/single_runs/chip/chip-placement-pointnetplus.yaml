@@ -1,0 +1,18 @@
+task:
+  type: ChipPlacementTask
+  dataset: ChipSyntheticDataset
+  dataset_config:
+    length: 100
+  ood_dataset: ChipSyntheticDataset
+  ood_config:
+    length: 20
+backbone:
+  type: PointNetPlus
+  n_layers: 3
+  d_model: 64
+  feed_forward_hidden_dim: 128
+  n_neighbors: 16
+batch_size: 4
+learning_rate: 0.0001
+loss_function: mse_loss
+debug_mode: true

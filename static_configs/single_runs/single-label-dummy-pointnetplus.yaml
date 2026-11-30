@@ -1,0 +1,22 @@
+task:
+  type: SingleLabelDummyTask
+  dataset: GrowingCircles
+  dataset_config:
+    length: 10
+    min_points: 50
+    max_points: 100
+  ood_dataset: GrowingCircles
+  ood_config:
+    length: 10
+    min_points: 50
+    max_points: 100
+backbone:
+  type: PointNetPlus
+  n_layers: 2
+  d_model: 128
+  feed_forward_hidden_dim: 128
+  n_neighbors: 16
+batch_size: 12
+learning_rate: 0.0001
+loss_function: mse_loss
+debug_mode: true

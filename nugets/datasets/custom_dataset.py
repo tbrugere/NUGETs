@@ -56,7 +56,7 @@ class CustomPointCloudDataset(Dataset[Set_datapoint]):
             inner = inner[indices]
             self.length = length
         else:
-            self.length = self.inner.shape[0]
+            self.length = len(inner)
         self.inner = torch.tensor(inner, dtype=torch.float32)
     
     def __len__(self):

@@ -106,13 +106,20 @@ def minimum_annulus_radius_error(inner_r, predicted_inner_r, outer_r, predicted_
     outer_r_err = mse_loss(outer_r, predicted_outer_r)
     return inner_r_err + outer_r_err
 
-def minimum_enclosing_ellipse_error(**kwargs):
+def minimum_enclosing_ellipse_error(c, predicted_c, 
+                                    major_r, predicted_major_r, 
+                                    minor_r, predicted_minor_r, **kwargs):
     """Placeholder for minimum enclosing ellipse error.
 
     :param kwargs: Additional keyword arguments; ignored.
     :raises NotImplementedError: Always, because this loss is not implemented.
     """
-    raise NotImplementedError
+
+    err = torch.mean(torch.linalg.norm(c - predicted_c, axis=1))
+    major_r_err = mse_loss(major_r, predicted_major_r)
+    minor_r_err = mse_loss(minor_r, predicted_minor_r)
+    
+    return err + major_r_err + minor_r_err
 
 
 def scatter_binary_cross_entropy(predicted, target, index, reduction="mean", **kwargs):

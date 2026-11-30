@@ -83,4 +83,16 @@ class MEEEncoderDecoder(EncoderDecoderToVector):
                     batch: LabeledSetBatch,
                     backbone_result: Tensor,
                     encoder_info):
-        return 0
+        input_dim = batch.pointset.n_features
+        result = self.decode(backbone_result)
+        predicted_centers = result[:, :input_dim]
+        predicted_major_r = result[:, input_dim]
+        predicted_minor_r = result[:, input_dim + 1]
+
+        centers = batch.label[:, :input_dim]
+        major_r = batch.label[:, input_dim]
+        minor_r = batch.label[:, input_dim + 1]
+        loss = self.loss_function(c=centers, predicted_c=predicted_centers, 
+                                    major_r=major_r, predicted_major_r=predicted_major_r,
+                                    minor_r=minor_r, predicted_minor_r=predicted_minor_r)
+        return loss

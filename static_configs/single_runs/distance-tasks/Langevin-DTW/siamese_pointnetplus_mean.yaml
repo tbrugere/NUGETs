@@ -1,0 +1,37 @@
+task:
+  type: DynamicTimeWarpingDistanceTask
+  dataset: RandomTrajectory
+  dataset_config:
+    length: 100
+    min_points: 10
+    max_points: 20
+    type: Langevin
+    scaling: 10
+  ood_dataset: RandomTrajectory
+  ood_config:
+    length: 10
+    min_points: 15
+    max_points: 25
+    type: Langevin
+    scaling: 10
+backbone:
+  type: CoupledNetwork
+  latent_dimension: 32
+  p: 1
+  reconstruct_input: false
+  decoder_distance: SinkhornLoss
+  use_siamese: true
+  aggregation: mean
+  encoder:
+    type: PointNetPlus
+    n_layers: 2
+    d_model: 128
+    feed_forward_hidden_dim: 128
+    n_neighbors: 16
+  positional_encoding: SinusoidalAbsolutePositionalEncoding
+  decoder_hidden_dim: 256
+  decoder_n_layers: 3
+batch_size: 16
+learning_rate: 0.0001
+debug_mode: true
+loss_function: mse_loss

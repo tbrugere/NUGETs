@@ -33,6 +33,8 @@ class Task():
         self.ood_dataset_name = ood_dataset_name
         self.ood_dataset_parameters = ood_dataset_parameters
         self.task_parameters = task_parameters
+        self._inner_datasets = {}
+        self._processed_datasets = {}
 
     def consistent_hash(self) -> bytes:
         """Hash the task"""
@@ -61,7 +63,8 @@ class Task():
             dataset=self.dataset_name, 
             dataset_config=self.dataset_parameters, 
             ood_dataset=self.ood_dataset_name,
-            ood_config = self.ood_dataset_parameters
+            ood_config = self.ood_dataset_parameters,
+            task_parameters=self.task_parameters,
         )
 
     """

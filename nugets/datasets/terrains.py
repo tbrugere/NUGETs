@@ -21,7 +21,7 @@ class NZDEM(Dataset[Set_datapoint]):
 
     """
 
-    datatype: Set_datapoint
+    datatype = Set_datapoint
 
     url: str = 'https://storage.googleapis.com/www-ajnisbet-com/nzdem-may-2020.zip'
 

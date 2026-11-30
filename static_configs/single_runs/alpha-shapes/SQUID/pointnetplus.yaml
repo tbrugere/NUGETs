@@ -1,0 +1,24 @@
+task:
+  type: AlphaShape2MembershipTask
+  dataset: SQUIDBoundaries
+  task_parameters:
+    alpha: 5.0
+  dataset_config:
+    normalization: true
+  ood_dataset: GaussianBlobs
+  ood_config:
+    length: 300
+    min_points: 200
+    max_points: 300
+    centers: 4
+    dim: 2
+backbone:
+  type: PointNetPlus
+  n_layers: 3
+  d_model: 64
+  feed_forward_hidden_dim: 128
+  n_neighbors: 16
+batch_size: 16
+learning_rate: 0.0001
+loss_function: scatter_binary_focal_loss
+debug_mode: true

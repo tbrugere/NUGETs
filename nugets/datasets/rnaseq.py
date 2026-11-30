@@ -18,7 +18,7 @@ class RNASeqPointCloud(Dataset[Set_datapoint]):
     """
     High dimensional RNAseq data. 
     """
-    datatype: Set_datapoint
+    datatype = Set_datapoint
     seed: int = 42 # random seed set for sampling point clouds. 
     length: int | None = None
     split_seed: int = 42
@@ -42,7 +42,7 @@ class RNASeqPointCloud(Dataset[Set_datapoint]):
             repo_id=self._HF_REPO_ID,
             repo_type="dataset",
             filename=f'{self._HF_PREFIX}/rna.npy',
-            local_dir=str(dest),
+            local_dir=str(dest.parent),
         )
         
     

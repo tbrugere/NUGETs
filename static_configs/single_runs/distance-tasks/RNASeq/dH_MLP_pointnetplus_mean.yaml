@@ -1,0 +1,30 @@
+task:
+  type: HausdorffDistanceTask
+  dataset: RNASeqPointCloud
+  dataset_config:
+    length: 100
+    size: 100
+  ood_dataset: RNASeqPointCloud
+  ood_config:
+    length: 10
+    size: 200
+backbone:
+  type: CoupledNetwork
+  latent_dimension: 32
+  p: 1
+  reconstruct_input: false
+  decoder_distance: SinkhornLoss
+  use_siamese: false
+  aggregation: mean
+  encoder:
+    type: PointNetPlus
+    n_layers: 2
+    d_model: 128
+    feed_forward_hidden_dim: 128
+    n_neighbors: 16
+  decoder_hidden_dim: 256
+  decoder_n_layers: 3
+batch_size: 16
+learning_rate: 0.0001
+debug_mode: true
+loss_function: mse_loss

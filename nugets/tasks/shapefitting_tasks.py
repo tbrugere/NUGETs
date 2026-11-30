@@ -16,7 +16,7 @@ from nugets.models.backbone import BackBone
 from .task import Task
 from .register import register
 from .transforms import SetLabelTransform
-from .utils import welzl
+from .utils import welzl, minimum_enclosing_annulus
 import miniball
 import numpy as np
 
@@ -76,17 +76,26 @@ class MinimumEnclosingBallTask(ShapefittingTask):
 
 @register
 class MinimumEnclosingAnnulusTask(ShapefittingTask):
-    def label(self, pointset):
-        from CGAL import CGAL_Bounding_volumes as cgal_bv
-        import gc
 
-        raw_pointset = pointset.numpy()
-        flattened_pointcloud = raw_pointset.flatten().tolist()
-        size = len(pointset)
-        out = cgal_bv.min_annulus_d(flattened_pointcloud, size)
-        label = [out[1][0], out[1][1], np.sqrt(out[0][0]), np.sqrt(out[0][1])]
-        del out
-        gc.collect()
+    def __init__(self, *args, use_cgal=False, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.use_cgal=use_cgal 
+
+    def label(self, pointset):
+        if self.use_cgal:
+            from CGAL import CGAL_Bounding_volumes as cgal_bv
+            import gc
+
+            raw_pointset = pointset.numpy()
+            flattened_pointcloud = raw_pointset.flatten().tolist()
+            size = len(pointset)
+            out = cgal_bv.min_annulus_d(flattened_pointcloud, size)
+            label = [out[1][0], out[1][1], np.sqrt(out[0][0]), np.sqrt(out[0][1])]
+            del out
+            gc.collect()
+        else:
+            center, inner_radius, outer_radius = minimum_enclosing_annulus(pointset.numpy())
+            label = [center[0], center[1], inner_radius, outer_radius]
         return torch.tensor(label).float()
     
     def compute_metrics(self, datapoint: LabeledSetDatapoint, results: Tensor):
@@ -123,14 +132,14 @@ class MinimumEnclosingAnnulusTask(ShapefittingTask):
                                  output_dim=output_dim,
                                  loss_function=loss_function)
 
-    
+@register    
 class MinimumCoveringEllipseTask(ShapefittingTask):
     def label(self, pointset):
         raw_pointcloud = pointset.numpy()
         C, r_maj, r_min, t = welzl(raw_pointcloud)
-        return torch.tensor(np.concatenate((C, r_maj, r_min, t))).float()
+        return torch.tensor([*C, r_maj, r_min, t]).float()
     
-    def compute_metrics(self):
+    def compute_metrics(self, datapoint: LabeledSetDatapoint, results: Tensor):
         gt_center = datapoint.label[:, :-3]
         predicted_center = results[:, :-3]
         center_diff = torch.norm(gt_center - predicted_center, dim=1)

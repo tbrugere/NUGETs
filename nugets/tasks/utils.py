@@ -4,6 +4,155 @@ By Oren Ciolli, 2025
 import numpy as np
 
 
+def minimum_enclosing_annulus(points):
+    """Return the minimum-area annulus enclosing finite planar points.
+
+    Parameters
+    ----------
+    points : array-like, shape (n, 2)
+        At least one finite, real point. Duplicate and collinear points are
+        supported; the input is never modified.
+
+    Returns
+    -------
+    center : numpy.ndarray, shape (2,)
+    inner_radius, outer_radius : float
+        Radii, not squared radii. Every input point lies between the two
+        concentric circles, up to floating-point rounding.
+
+    Notes
+    -----
+    The objective is ``outer_radius**2 - inner_radius**2``, matching CGAL's
+    ``Min_annulus_d`` and minimum area in two dimensions. It is different
+    from minimizing radial thickness ``outer_radius - inner_radius``.
+
+    For center c, squared distances differ by the range of
+    ``||p||**2 - 2*p.dot(c)``. Fitting these values by a constant in the
+    uniform norm is a linear program. A NumPy-only two-phase simplex solver
+    below finds its global optimum to numerical precision; no CGAL,
+    SciPy optimizer, random initialization, or local optimization is used.
+    Coordinates and LP columns are scaled for numerical conditioning.
+    In collinear cases the returned center lies on the points' affine hull.
+
+    Raises
+    ------
+    ValueError
+        If the input is empty, nonfinite, complex, or not planar.
+    ArithmeticError
+        If floating-point arithmetic cannot produce a finite solution.
+    """
+    values = np.asarray(points)
+    if np.iscomplexobj(values):
+        raise ValueError("points must be real planar coordinates")
+    values = np.asarray(values, dtype=np.float64)
+    if values.ndim != 2 or values.shape[1] != 2:
+        raise ValueError("points must have shape (n, 2)")
+    if len(values) == 0 or not np.isfinite(values).all():
+        raise ValueError("points must contain at least one finite point and no NaN or infinity")
+    values = np.unique(values, axis=0)
+    # Half each bound separately so a large translation cannot overflow a sum.
+    origin = 0.5 * values.min(axis=0) + 0.5 * values.max(axis=0)
+    shifted = values - origin
+    scale = np.abs(shifted).max()
+    if scale == 0:
+        return values[0].copy(), 0.0, 0.0
+    if not np.isfinite(scale):
+        raise ArithmeticError("point coordinates exceed the representable range")
+    normalized = shifted / scale
+
+    # Work on the affine hull and balance its columns. This also accommodates
+    # thin noncollinear triangles whose circumcenters are far from the data.
+    _, singular_values, axes = np.linalg.svd(normalized, full_matrices=False)
+    rank_tolerance = np.finfo(np.float64).eps * max(normalized.shape) * singular_values[0]
+    axes = axes[singular_values > rank_tolerance]
+    projected = normalized @ axes.T
+    column_scale = np.abs(projected).max(axis=0)
+    features = np.column_stack((2 * projected / column_scale, np.ones(len(values))))
+    squared_norms = np.einsum("ij,ij->i", normalized, normalized)
+    coefficients = _minimum_annulus_uniform_fit(features, squared_norms)
+    normalized_center = (coefficients[:-1] / column_scale) @ axes
+    center = origin + scale * normalized_center
+    if not np.isfinite(center).all():
+        raise ArithmeticError("annulus center exceeds the representable range")
+    distances = np.hypot(*(values - center).T)
+    if not np.isfinite(distances).all():
+        raise ArithmeticError("annulus radii exceed the representable range")
+    return center, float(distances.min()), float(distances.max())
+
+
+def _minimum_annulus_uniform_fit(features, targets):
+    """Minimize max |features @ coefficients - targets| using NumPy simplex.
+
+    Free coefficients are split into nonnegative positive/negative parts.
+    The final nonnegative variable is the maximum absolute residual. Slack
+    variables are implicit in the basis, keeping storage linear in the
+    number of points. Bland's pivot rule handles degenerate constraints.
+    """
+    n_coefficients = features.shape[1]
+    design = np.column_stack((features, -features))
+    constraints = np.vstack((design, -design))
+    constraints = np.column_stack((constraints, -np.ones(len(constraints))))
+    bounds = np.concatenate((targets, -targets))
+    n_constraints, n_variables = constraints.shape
+    # Columns: nonbasic variables, artificial variable, right-hand side.
+    tableau = np.zeros((n_constraints + 2, n_variables + 2), dtype=np.float64)
+    tableau[:n_constraints, :n_variables] = constraints
+    tableau[:n_constraints, n_variables] = -1
+    tableau[:n_constraints, -1] = bounds
+    tableau[n_constraints, n_variables - 1] = 1  # Maximize -residual.
+    tableau[n_constraints + 1, n_variables] = 1  # Phase-I artificial objective.
+    basic = np.arange(n_variables, n_variables + n_constraints)
+    nonbasic = np.append(np.arange(n_variables), -1)
+    tolerance = 1e-12
+
+    def pivot(row, column):
+        inverse = 1.0 / tableau[row, column]
+        other_rows = np.arange(n_constraints + 2) != row
+        other_columns = np.arange(n_variables + 2) != column
+        column_values = tableau[other_rows, column].copy()
+        row_values = tableau[row, other_columns].copy()
+        tableau[np.ix_(other_rows, other_columns)] -= np.outer(column_values, row_values) * inverse
+        tableau[row, other_columns] *= inverse
+        tableau[other_rows, column] *= -inverse
+        tableau[row, column] = inverse
+        basic[row], nonbasic[column] = nonbasic[column], basic[row]
+
+    def optimize(objective, phase_one):
+        for _ in range(10000):
+            entering = [j for j in range(n_variables + 1)
+                        if (phase_one or nonbasic[j] != -1) and tableau[objective, j] < -tolerance]
+            if not entering:
+                return
+            column = min(entering, key=lambda j: nonbasic[j])
+            eligible = np.flatnonzero(tableau[:n_constraints, column] > tolerance)
+            if not len(eligible):
+                raise ArithmeticError("annulus linear program is numerically unbounded")
+            ratios = tableau[eligible, -1] / tableau[eligible, column]
+            minimum = ratios.min()
+            tied = eligible[ratios <= minimum + tolerance]
+            row = min(tied, key=lambda i: basic[i])
+            pivot(row, column)
+        raise ArithmeticError("annulus simplex did not converge")
+
+    row = int(np.argmin(bounds))
+    if bounds[row] < -tolerance:
+        pivot(row, n_variables)
+        optimize(n_constraints + 1, phase_one=True)
+        if abs(tableau[n_constraints + 1, -1]) > 100 * tolerance:
+            raise ArithmeticError("annulus linear program is numerically infeasible")
+        for row in np.flatnonzero(basic == -1):
+            columns = [j for j in range(n_variables + 1)
+                       if nonbasic[j] != -1 and abs(tableau[row, j]) > tolerance]
+            if columns:
+                pivot(row, min(columns, key=lambda j: nonbasic[j]))
+    optimize(n_constraints, phase_one=False)
+    solution = np.zeros(n_variables)
+    for row, variable in enumerate(basic):
+        if 0 <= variable < n_variables:
+            solution[variable] = tableau[row, -1]
+    return solution[:n_coefficients] - solution[n_coefficients:2 * n_coefficients]
+
+
 ####### Auxiliary functions for python implementation of welzl's algorithm #######
 def welzl(interior, boundary=np.zeros((0, 2))):
     """

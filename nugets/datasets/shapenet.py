@@ -1,5 +1,6 @@
 from typing import Literal
 from pathlib import Path
+import torch
 
 from torch_geometric.datasets import ShapeNet as Pyg_ShapeNet
 from ml_lib.datasets import Dataset
@@ -20,26 +21,23 @@ class ShapeNet(Dataset[Set_datapoint]):
                  which="train"):
         root_dir = Path("workdir/datasets/raw")
         root_dir.mkdir(exist_ok=True, parents=True)
-        if which == "ood": 
-            which = "val"
-        is_train_or_val = which in ("train", "val", "test")
-        
-        inner: Pyg_ShapeNet|SplitTransform = Pyg_ShapeNet(root=str(root_dir), 
-                             split=is_train_or_val)
-
-        if is_train_or_val:
-            split_transform: SplitTransform = SplitTransform(
-                    which=which, seed=split_seed, 
-                splits=["train", "val"], percents=[.9, .1])
-            inner = split_transform(inner)
-        inner = inner - dataset.mean(dim=0, keepdim=True) # center dataset
-        self.inner = inner
+        split = "val" if which == "ood" else which
+        if split not in ("train", "val", "test"):
+            raise ValueError(f"Unsupported ShapeNet split: {which}")
+        self.inner = Pyg_ShapeNet(root=str(root_dir), split=split)
 
     def __len__(self):
         return len(self.inner)
 
     def __getitem__(self, i):
         dp = self.inner[i]
-        return Set_datapoint(dp.x)
+        pointset = dp.pos
+        pointset = pointset - pointset.mean(dim=0, keepdim=True)
+        scale = torch.linalg.vector_norm(pointset, dim=1).max()
+        if scale > 0:
+            pointset = pointset / scale
+        return Set_datapoint(pointset)
 
-        
+    def dataset_parameters(self):
+        """Report the dimension of the normalized point coordinates."""
+        return {"dim": 3}

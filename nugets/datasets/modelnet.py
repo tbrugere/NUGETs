@@ -16,15 +16,23 @@ from nugets.datasets.register import register
 
 @register
 class ModelNet(Dataset[Graph_datapoint]):
-    """
-    ModelNet dataset, this version is the same as the version in PyTorch Geometric. 
+    """ModelNet coordinates with a directed nearest-neighbor graph.
+
+    Each point receives edges from its ``n_neighbors`` nearest other points.
+    Small samples use all available neighbors; self-loops are excluded.
     """
     datatype = Graph_datapoint
 
     inner: Pyg_ModelNet|SplitTransform
 
     def __init__(self, name: Literal["10", "40"]= "10", split_seed = 42,
-                 which="train"):
+                 which="train", n_neighbors: int = 16):
+        if isinstance(n_neighbors, bool) or not isinstance(n_neighbors, int):
+            raise ValueError("n_neighbors must be a positive integer")
+        if n_neighbors < 1:
+            raise ValueError("n_neighbors must be a positive integer")
+        self.n_neighbors = n_neighbors
+
         root_dir = Path("workdir/datasets/raw")
         root_dir.mkdir(exist_ok=True, parents=True)
         is_train_or_val = which in ("train", "val")
@@ -43,8 +51,30 @@ class ModelNet(Dataset[Graph_datapoint]):
         return len(self.inner)
 
     def __getitem__(self, i):
+        from sklearn.neighbors import NearestNeighbors
+
         dp = self.inner[i]
-        return Graph_datapoint(dp.x, dp.edge_index)
+        pointset = dp.pos if dp.pos is not None else dp.x
+        if pointset is None:
+            raise ValueError("ModelNet samples must provide coordinates or features")
+        n_points = pointset.shape[0]
+        k = min(self.n_neighbors, n_points - 1)
+        if k < 1:
+            edges = torch.empty((2, 0), dtype=torch.long, device=pointset.device)
+        else:
+            search = NearestNeighbors(n_neighbors=k)
+            search.fit(pointset.detach().cpu().numpy())
+            # With no query argument, kneighbors excludes each point itself.
+            neighbors = search.kneighbors(return_distance=False)
+            sources = torch.as_tensor(
+                neighbors, dtype=torch.long, device=pointset.device).reshape(-1)
+            targets = torch.arange(n_points, device=pointset.device)
+            edges = torch.stack((sources, targets.repeat_interleave(k)))
+        return Graph_datapoint(pointset=pointset, edges=edges)
+
+    def dataset_parameters(self):
+        """Report the coordinate dimension used by task encoders."""
+        return {"dim": 3}
 
 @register
 class ModelNetPointset(Dataset[Set_datapoint]):
@@ -59,7 +89,7 @@ class ModelNetPointset(Dataset[Set_datapoint]):
 
         rng = np.random.default_rng(seed=42)
 
-        samples_per_class = length//int(name)
+        samples_per_class = length//int(name) if length is not None else None
         self.length = length 
         if which in ('val', 'ood'):
             is_train = False
@@ -95,6 +125,8 @@ class ModelNetPointset(Dataset[Set_datapoint]):
                 centered = centered / scale
             self.inner.append(centered)
         self.size=size
+        if self.length is None:
+            self.length = len(self.inner)
         
     def __len__(self):
         return len(self.inner)

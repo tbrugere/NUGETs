@@ -1,0 +1,27 @@
+task:
+  type: RangeQueryTask
+  dataset: RandomConvexPolygons
+  dataset_config:
+    length: 3000
+    min_points: 5
+    max_points: 8
+    scaling: 5
+  ood_dataset: RandomConvexPolygons
+  ood_config:
+    length: 100
+    min_points: 5
+    max_points: 12
+    scaling: 5
+backbone:
+  type: QueryNetwork
+  encoder:
+    type: PointNetPlus
+    n_layers: 3
+    d_model: 64
+    feed_forward_hidden_dim: 128
+    n_neighbors: 16
+batch_size: 16
+learning_rate: 0.0001
+debug_mode: true
+loss_function: binary_focal_loss
+aggregation: mean

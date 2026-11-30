@@ -60,7 +60,7 @@ class Torus4D(GeneratedDataset[Point_datapoint]):
         return Point_datapoint(point=torch.as_tensor(point, dtype=torch.float32))
 
     def dataset_parameters(self):
-        return {'dim': 2, }
+        return {'dim': 4, }
 
 
 
