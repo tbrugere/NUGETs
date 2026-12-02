@@ -1,10 +1,12 @@
-NUGETS — NeUral GEomeTry Suite
+GeomBench
 ================================
 
 About
 -----
 
 This is a machine learning benchmark for geometric problems. Documentation can be found `here <https://yusulab.github.io/Neural-CG-Benchmark/index.html>`_.
+
+Note about naming: You may notice that the current package for GeomBench is called ``nugets``. This is because when we started this project, we called this software NUGETs (for NeUral GEometry Suite). We were convinced to change the name to GeomBench later.  
 
 Install
 -------
